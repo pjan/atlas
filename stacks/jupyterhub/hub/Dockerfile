@@ -3,7 +3,7 @@
 # jupyterhub pre_deploy builds it. Keep the JupyterHub version equal to the
 # one in user/Dockerfile's base image (its hub-<version> tag); Renovate
 # groups both.
-FROM quay.io/jupyterhub/jupyterhub:6.2.0@sha256:57905557c2e52e5ecb13d4fbaacea19bc4d4afbb9fed4405c6bc1b582e32e110
+FROM quay.io/jupyterhub/jupyterhub:6.2.0@sha256:9ffbc5ab6c754583c44b5e696009f4f4551a00ff23810fe55689171e6cfa957c
 
 RUN python3 -m pip install --no-cache-dir \
       dockerspawner==14.0.0 \
