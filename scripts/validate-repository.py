@@ -163,6 +163,7 @@ VALIDATION_VALUES = {
     "BACKREST_RESTORE_DIR": "/volume2/tmp/backrest/restore",
     "BACKUPS_DIR": "/volume1/backups",
     "BACKUP_DIR": "/volume1/backups/roonserver",
+    "CAPTURE_DIR": "/volume2/tmp/roon-capture",
     # caddy-dns/cloudflare rejects a token that is not 35-50 characters.
     "CLOUDFLARE_DNS_API_TOKEN": "atlasvalidationdummytoken0000000000000",
     "CONFIG_DIR": "/volume2/appdata/validation",
@@ -203,6 +204,7 @@ VALIDATION_VALUES = {
     "RCLONE_CACHE_DIR": "/volume2/tmp/rclone/cache",
     "RCLONE_CONFIG_DIR": "/volume2/appdata/rclone",
     "RCLONE_DATA_DIR": "/volume1/data",
+    "ROON_CAPTURE_ARGS": "-forceupdatemetadata",
     "ROON_INSTALL_BRANCH": "production",
     "SABNZBD_PORT": "8085",
     "SCRIPT_INTERVAL": "300",

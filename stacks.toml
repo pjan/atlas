@@ -625,6 +625,11 @@ pre_deploy.path = "."
 pre_deploy.shell_mode = true
 pre_deploy.command = """
 set -eu
+# Both stacks use the same Roon database (README "Roon Capture").
+if test -n "$(docker ps -q --filter name=^roonserver-capture$)"; then
+  echo "roonserver: stop the roonserver-capture stack first" >&2
+  exit 1
+fi
 sh ../../scripts/atlas-hostfs.sh ensure-dir \
   "[[APPDATA_DIR]]/roonserver" 0 0 0750
 sh ../../scripts/atlas-hostfs.sh ensure-shared-dir \
@@ -638,6 +643,45 @@ ROON_INSTALL_BRANCH = production
 CONFIG_DIR = [[APPDATA_DIR]]/roonserver
 MUSIC_DIR = [[DATA_DIR]]/media/music
 BACKUP_DIR = /volume1/backups/roonserver
+"""
+
+[[stack]]
+name = "roonserver-capture"
+description = "RoonServer behind mitmproxy, for recording its cloud traffic"
+# Deploy manually, after stopping roonserver (README "Roon Capture"). Both use
+# the same Roon database; each pre-deploy hook refuses while the other runs.
+deploy = false
+tags = ["media"]
+
+[stack.config]
+server = "atlas"
+repo = "pjan/atlas"
+branch = "main"
+run_directory = "stacks/roonserver-capture"
+file_paths = ["compose.yaml"]
+config_files = [
+  { path = "capture-entrypoint.sh", services = ["roonserver"], requires = "Redeploy" },
+]
+auto_pull = true
+pre_deploy.path = "."
+pre_deploy.shell_mode = true
+pre_deploy.command = """
+set -eu
+if test -n "$(docker ps -q --filter name=^roonserver$)"; then
+  echo "roonserver-capture: stop the roonserver stack first" >&2
+  exit 1
+fi
+sh ../../scripts/atlas-hostfs.sh ensure-dir \
+  "[[TMP_DIR]]/roon-capture" [[PUID]] [[PGID]] 0750
+"""
+environment = """
+TZ = [[TZ]]
+ROON_INSTALL_BRANCH = production
+ROON_CAPTURE_ARGS =
+CONFIG_DIR = [[APPDATA_DIR]]/roonserver
+MUSIC_DIR = [[DATA_DIR]]/media/music
+BACKUP_DIR = /volume1/backups/roonserver
+CAPTURE_DIR = [[TMP_DIR]]/roon-capture
 """
 
 [[stack]]
@@ -1681,6 +1725,7 @@ const NEVER_STOP = new Set([
   "gluetun",
   "monitoring",
   "roonserver",
+  "roonserver-capture",
 ]);
 
 async function writeStopped(stacks: string[]) {

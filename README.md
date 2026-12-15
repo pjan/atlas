@@ -268,7 +268,7 @@ The `appdata-backup` Komodo Action is defined in `stacks.toml`. It runs daily at
 1. Run the `appdata-backup-recover` Action, which restarts any stacks that an interrupted run left stopped. The list is kept in the runtime Komodo variable `APPDATA_BACKUP_STOPPED_STACKS`, which the recover Action creates itself and which must not be added to `stacks.toml`. The recover Action also runs whenever Core starts (`run_at_startup`), and first waits up to 5 minutes for Periphery, which may connect after Core when the NAS boots.
 2. Run the `prepare` service, which creates `/volume1/backups/appdata` (`0700`), its `snapshots` directory, and `/volume1/backups/.metrics`.
 3. Run `backup check` before anything is stopped. It fails unless the sentinel `/volume2/appdata/.atlas-backup-source` exists and the source holds at least 500 files and at least 60% of the previous snapshot's file count.
-4. Record every running stack except `appdata-backup`, `backrest`, `caddy`, `cloudflared`, `flaresolverr`, `gluetun`, `monitoring`, and `roonserver`, then stop them in parallel.
+4. Record every running stack except `appdata-backup`, `backrest`, `caddy`, `cloudflared`, `flaresolverr`, `gluetun`, `monitoring`, `roonserver`, and `roonserver-capture`, then stop them in parallel.
 5. Only if every stop succeeded, run `backup run`: a new dated snapshot under `snapshots/`, hard-linked against the previous one with `rsync --link-dest`, so unchanged files take no extra space. `latest` then points at it, and `.last-success` records its time. Snapshots older than 14 days are pruned, always keeping at least 7.
 6. Start every recorded stack independently, even when a previous step failed.
 7. Ping Healthchecks (`HEALTHCHECKS_APPDATA_PING_URL`) with success or failure, and fail the Action on any error.
@@ -720,6 +720,38 @@ The pinned Roon Server image runs its server processes as `root`. Its private st
 Roon mounts `/volume1/data/media/music` read-only. The hook preserves the existing owner of that shared path, enforces group `10` and mode `2775` on its top-level directory, and verifies that the shared media identity can write there for the surrounding download workflow. It never recursively changes the music library.
 
 Roon backups live under `/volume1/backups/roonserver`. In Roon `Settings > Backups`, keep the scheduled backup to `/RoonBackups` every 2 days at 02:00, before the 03:00 Global Auto Update can restart Roon. The appdata snapshot excludes Roon, so these backups are the only copy of its database. The hook provisions only that child as `0:10` with mode `2770`; existing backup contents keep their current ownership and modes. All three bind sources use `create_host_path: false`, and Roon receives a two-minute stop grace period for clean database shutdown.
+
+### Roon Capture
+
+The `roonserver-capture` stack runs the same Roon Server, on the same database, mounts, and host network, behind [mitmproxy](https://mitmproxy.org/), to record Roon's requests to its cloud services. It is never deployed by the Resource Sync (`deploy = false`). It and `roonserver` must not run at the same time: each pre-deploy hook fails while the other's container runs.
+
+How Roon's traffic reaches mitmproxy (all ports on the host network):
+
+| Port | Listener | Used by |
+| --- | --- | --- |
+| `18480` | mitmweb UI, on the LAN, behind a login token | You |
+| `18481` | Reverse proxy to `metadataserver.roonlabs.net`, loopback only | The legacy `/md/4` client, through `-metadataserver` |
+| `18482` | Reverse proxy to `identifier.roonlabs.net`, loopback only | The identifier client, through `-identifierserver` |
+| `18483` | HTTP proxy, loopback only | Every other request, through `HTTPS_PROXY` |
+
+The legacy metadata and identifier clients ignore proxy settings, so `capture-entrypoint.sh` points them at the reverse proxies with RoonServer arguments. It runs a copy of the official entrypoint that passes those arguments on, and fails if the official entrypoint's last line changes. It also adds mitmproxy's CA to the container's trust store: Roon accepts any certificate, but reports certificate errors to Roon Labs. mitmproxy decrypts only `*.roonlabs.net` and `*.roonlabs.com` (except `download`, `updates`, and `dottrace-upload`); every other host, streaming services included, passes through as a tunnel. Response bodies over 4 MB are not kept.
+
+Flows are written to `/volume2/tmp/roon-capture/flows/roon-<date>-<hour>.flows`, one file per hour. They contain the Roon account's user id, licence id, and tokens. `/volume2/tmp` is in neither the appdata snapshot nor the off-site backup. The same directory holds mitmproxy's CA and its private key. The pre-deploy hook provisions it as `999:10` with mode `0750`.
+
+To capture:
+
+1. In Roon `Settings > Backups`, run a backup to `/RoonBackups`.
+2. In Komodo, stop `roonserver`.
+3. Deploy `roonserver-capture`.
+4. Check the logs:
+   - `roonserver-capture` should log `roon-capture: RoonServer arguments: -metadataserver=… -identifierserver=…`.
+   - `roonserver-capture-mitm` should log the mitmweb address with its `?token=`. Open that address on `http://192.168.2.200:18480/`.
+5. Use Roon. Requests appear in mitmweb and in the hourly flow files.
+6. For a capture of the library metadata refresh, set `ROON_CAPTURE_ARGS` to `-forceupdatemetadata` in the stack's environment, and redeploy. Other RoonServer arguments, such as `-metadatatrace`, go there too.
+7. When done, destroy `roonserver-capture`, then deploy `roonserver`.
+8. Copy the flow files off, then delete `/volume2/tmp/roon-capture/flows`. Delete the whole directory to discard the CA as well.
+
+mitmweb keeps every flow in memory, within its 1 GB limit. Restart the `mitm` service to clear it; the flow files are kept.
 
 ### AdGuard Storage
 
