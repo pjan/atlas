@@ -3,7 +3,7 @@
 # pre_deploy builds it as atlas-jupyter-user:local. jupyterhub-singleuser must
 # equal the hub's JupyterHub version (hub/Dockerfile); Renovate groups both
 # base images. The pinned packages are updated by hand.
-FROM quay.io/jupyter/scipy-notebook:2026-11-23@sha256:21b93d2df02daa665b11442282d01f96d5a639e8ca9045cfd296e2896709b2fc
+FROM quay.io/jupyter/scipy-notebook:2026-12-22@sha256:59a657e906c9ea8133c2f8cfd86d12978109ab0b2c964235deb3c7eff9a57d5f
 
 RUN mamba install --yes --quiet \
       jupyterhub-singleuser=6.0.1 \
