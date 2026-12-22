@@ -10,7 +10,7 @@
 #   18483  HTTP(S) proxy for every other request, loopback only
 services:
   mitm:
-    image: mitmproxy/mitmproxy:12.3.1
+    image: mitmproxy/mitmproxy:12.3.2
     container_name: roonserver-capture-mitm
     restart: unless-stopped
     network_mode: host
